@@ -601,12 +601,45 @@ function showGenView(n) {
 }
 
 // Reflect the chosen source: update `_genMode`, enable the URL field only for the
-// remote option, and relabel the progress-view action accordingly.
+// remote option, and relabel the progress-view action accordingly. The remote
+// option also gates "Suivant" on the base being reachable (validateRemoteUrl).
 function syncModeUi() {
   const checked = document.querySelector('input[name="genMode"]:checked');
   _genMode = checked ? checked.value : "build";
   $("#dbUrl").disabled = _genMode !== "remote";
   $("#genDbStart").textContent = _genMode === "remote" ? "Télécharger la base" : "Générer la base";
+  validateRemoteUrl();
+}
+
+function setNextEnabled(on) { $("#genDbNext").disabled = !on; }
+
+// Drive the inline status under the URL field. state: null (hidden) | "checking" |
+// "ok" | "error"; the CSS colours it via [data-state].
+function setUrlStatus(state, msg) {
+  const el = $("#dbUrlStatus");
+  if (!state) { el.hidden = true; el.textContent = ""; el.dataset.state = ""; return; }
+  el.hidden = false;
+  el.dataset.state = state;
+  el.textContent = msg;
+}
+
+// In "remote" mode, "Suivant" only proceeds once a base is actually reachable at the
+// URL. The probe (db.dbUrlExists → HEAD / ranged GET) is async, so a monotonic token
+// guards against a stale result from an earlier URL re-enabling the button. Build mode
+// always proceeds (no probe).
+let _dbUrlToken = 0;
+async function validateRemoteUrl() {
+  if (_genMode !== "remote") { setNextEnabled(true); setUrlStatus(null); return; }
+  const url = $("#dbUrl").value.trim();
+  if (!url) { setNextEnabled(false); setUrlStatus("error", "Veuillez indiquer l'URL de la base."); return; }
+  const token = ++_dbUrlToken;
+  setNextEnabled(false);
+  setUrlStatus("checking", "Vérification de la base…");
+  let exists = false;
+  try { exists = await db.dbUrlExists(url); } catch { exists = false; }
+  if (token !== _dbUrlToken) return; // a newer check superseded this one
+  setNextEnabled(exists);
+  setUrlStatus(exists ? "ok" : "error", exists ? "Base trouvée." : "Aucune base accessible à cette URL.");
 }
 
 // Render the licence view from build.js's TERMINOLOGIES (single source of truth);
@@ -761,6 +794,16 @@ function initGenDb() {
   $("#freqFile").addEventListener("change", updateFreqName);
   document.querySelectorAll('input[name="genMode"]').forEach((r) =>
     r.addEventListener("change", syncModeUi));
+  // Re-validate the remote URL as it is edited: lock "Suivant" immediately, then
+  // debounce the network probe so we don't fire one per keystroke.
+  let urlTimer = null;
+  $("#dbUrl").addEventListener("input", () => {
+    if (_genMode !== "remote") return;
+    setNextEnabled(false);
+    setUrlStatus("checking", "Vérification de la base…");
+    clearTimeout(urlTimer);
+    urlTimer = setTimeout(validateRemoteUrl, 350);
+  });
 }
 
 // Reflect the chosen frequencies file next to the custom "Choisir un fichier" button.
