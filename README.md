@@ -2,7 +2,8 @@
 
 Termose est un moteur de recherche dans l'**arborescence des terminologies
 médicales** issues du [Serveur Multi-Terminologique (SMT)](https://smt.esante.gouv.fr/)
-de l'Agence du Numérique en Santé : **CIM-10**, **CCAM**, **ADICAP** et **ATC**.
+de l'Agence du Numérique en Santé : **CIM-10**, **CCAM**, **ADICAP** et **ATC**,
+ainsi que le **CSARR** (ATIH).
 
 On y navigue dans la hiérarchie des concepts et on les recherche en plein texte
 (par libellé, synonyme ou code), le tout entièrement dans le navigateur, sans

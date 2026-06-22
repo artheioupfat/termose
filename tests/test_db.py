@@ -8,7 +8,7 @@ import duckdb
 import pytest
 
 DB = str(Path(__file__).resolve().parent.parent / "database" / "termose.duckdb")
-TABLES = ["cim10", "ccam", "adicap", "atc"]
+TABLES = ["cim10", "ccam", "adicap", "atc", "csarr"]
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,7 @@ def test_meta_lists_all_terminologies(con):
         "SELECT table_name, version FROM meta ORDER BY table_name"
     ).fetchall()
     names = [r[0] for r in rows]
-    assert names == ["adicap", "atc", "ccam", "cim10"]
+    assert names == ["adicap", "atc", "ccam", "cim10", "csarr"]
 
 
 def test_meta_has_license_attribution(con):

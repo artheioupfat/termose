@@ -41,6 +41,12 @@ export const TERMINOLOGIES = [
     source: "ADICAP", sourceUrl: "https://smt.esante.gouv.fr/terminologie-adicap/",
     license: "LOv2",
   },
+  {
+    name: "csarr", version: "2025",
+    url: "https://www.data.gouv.fr/api/1/datasets/r/2cb8914f-79a8-4cdc-9f83-5e2b6fd433b6",
+    source: "CSARR", sourceUrl: "https://www.atih.sante.fr/csarr",
+    license: "LOv2",
+  },
 ];
 
 // Bumped when the build schema/logic changes in a way that requires a rebuild
