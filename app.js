@@ -1,4 +1,7 @@
 // app.js — view layer. No SQL (all data comes from db.js).
+import { marked } from "https://cdn.jsdelivr.net/npm/marked@15.0.7/+esm";
+import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.2.4/+esm";
+
 // Propagate our own cache-busting ?v= to db.js so app.js and db.js always load
 // as a matched, fresh pair (prevents stale-cache mix breaking boot after updates).
 const _v = new URL(import.meta.url).searchParams.get("v");
@@ -14,6 +17,11 @@ const el = (tag, cls, html) => {
 };
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Render a Markdown string to sanitized HTML. The source (concept_description) can come
+// from a remotely-downloaded base, so the rendered HTML is run through DOMPurify before
+// it is injected — do NOT pass the result through esc() (that would re-escape the markup).
+const renderMarkdown = (md) => DOMPurify.sanitize(marked.parse(String(md ?? ""), { breaks: true }));
 
 const state = {
   term: null, // current terminology table name
@@ -174,6 +182,23 @@ function initTabs() {
   $("#tabResultsBtn").addEventListener("click", () => setTab("results"));
 }
 
+// Right column: switch between the concept "Détails" view and its Markdown
+// "Description". Switching to "desc" is refused while that tab is disabled (concept
+// without a description), so callers can ask for it unconditionally.
+function setDetailTab(tab) {
+  if (tab === "desc" && $("#tabDescBtn").disabled) tab = "detail";
+  state.detailTab = tab;
+  const isDetail = tab !== "desc";
+  $("#tabDetailBtn").setAttribute("aria-pressed", String(isDetail));
+  $("#tabDescBtn").setAttribute("aria-pressed", String(!isDetail));
+  $("#tabDetail").hidden = !isDetail;
+  $("#tabDesc").hidden = isDetail;
+}
+function initDetailTabs() {
+  $("#tabDetailBtn").addEventListener("click", () => setDetailTab("detail"));
+  $("#tabDescBtn").addEventListener("click", () => setDetailTab("desc"));
+}
+
 // ----------------------------------------------------------------- cart
 // Per-terminology basket of concept codes, persisted in localStorage.
 const CART_KEY = "termose-cart";
@@ -265,7 +290,11 @@ function resetCrumbs() {
 
 function clearDetail() {
   resetCrumbs();
-  $("#detail").innerHTML =
+  $("#detailTabs").hidden = true; // no tab bar until a concept is shown
+  $("#tabDescBtn").disabled = true;
+  $("#descBody").innerHTML = "";
+  setDetailTab("detail");
+  $("#tabDetail").innerHTML =
     `<div class="detail-empty"><p>Sélectionnez un concept dans l'arbre ou la liste de résultats pour afficher ses détails.</p></div>`;
 }
 
@@ -469,7 +498,7 @@ async function selectConcept(id) {
   const detail = $("#detail");
   try {
     const c = await db.concept(state.term, id);
-    if (!c) { resetCrumbs(); detail.innerHTML = `<div class="detail-empty"><p>Concept introuvable (id ${esc(id)})</p></div>`; return; }
+    if (!c) { clearDetail(); $("#tabDetail").innerHTML = `<div class="detail-empty"><p>Concept introuvable (id ${esc(id)})</p></div>`; return; }
     state.current = { code: c.code, label: c.label }; // for the cart button
     const cols = await db.extraColumns(state.term);
     const anc = await db.ancestors(state.term, c.lft, c.rgt);
@@ -534,7 +563,7 @@ async function selectConcept(id) {
       .map((col) => `<div class="attr"><div class="ak">${esc(col)}</div>${attrValue(c[col])}</div>`)
       .join("");
 
-    detail.innerHTML = `<div class="detail-inner">
+    $("#tabDetail").innerHTML = `<div class="detail-inner">
       <div class="d-head">
         <span class="d-code">${esc(c.code)}</span>
       </div>
@@ -547,6 +576,16 @@ async function selectConcept(id) {
       ${childrenHtml}
       ${filledCols.length ? `<div class="section"><div class="section-h">Attributs</div><div class="attr-list">${attrs}</div></div>` : ""}
     </div>`;
+
+    // Description tab: render the Markdown blurb if present, else disable the tab. The
+    // tab bar appears now that a concept is shown. Keep the Description tab active across
+    // concepts that have one (nicer for browsing); otherwise fall back to Détails.
+    const desc = c.concept_description;
+    const hasDesc = desc != null && String(desc).trim() !== "";
+    $("#tabDescBtn").disabled = !hasDesc;
+    $("#descBody").innerHTML = hasDesc ? renderMarkdown(desc) : "";
+    $("#detailTabs").hidden = false;
+    setDetailTab(state.detailTab === "desc" && hasDesc ? "desc" : "detail");
 
     const crumbsBar = $("#conceptCrumbs");
     crumbsBar.innerHTML = crumbs;
@@ -567,8 +606,8 @@ async function selectConcept(id) {
     };
   } catch (e) {
     console.error(e);
-    resetCrumbs();
-    detail.innerHTML = `<div class="detail-empty"><p>Erreur : ${esc(e.message)}</p></div>`;
+    clearDetail();
+    $("#tabDetail").innerHTML = `<div class="detail-empty"><p>Erreur : ${esc(e.message)}</p></div>`;
   }
 }
 
@@ -858,6 +897,7 @@ async function boot() {
   initSplitters();
   initShortcuts();
   initTabs();
+  initDetailTabs();
   initCart();
   initGenDb();
   setTab("tree");
