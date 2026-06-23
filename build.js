@@ -111,8 +111,11 @@ async function parquetColumns(conn, file) {
 // opts.onProgress({phase}) reports 'download' (per file) → 'transform' → 'done',
 // plus human-readable {phase:'log', message} events for the dialog's log console.
 // opts.freqFile (optional File/ArrayBuffer): a parquet with columns
-// `terminologie; code; concept_count` — raw usage counts on the leaf codes, from
-// which the per-node concept_count / freq_abs / freq_rel columns are derived (step 3).
+// `terminologie; code; concept_count; concept_description`. concept_count holds raw
+// usage counts on the leaf codes, from which the per-node concept_count / freq_abs /
+// freq_rel columns are derived (step 3). concept_description is an optional Markdown
+// blurb per concept (column required, values nullable) attached as-is to the matching
+// code (no aggregation). All four columns are required when a freqFile is given.
 export async function generateDatabase({ onProgress = () => {}, freqFile } = {}) {
   const log = (message) => onProgress({ phase: "log", message });
 
@@ -155,6 +158,7 @@ export async function generateDatabase({ onProgress = () => {}, freqFile } = {})
         `CREATE OR REPLACE TABLE ${t.name} AS ` +
           "SELECT CAST(row_number() OVER () AS BIGINT) AS id, *, " +
           "CAST(0 AS BIGINT) AS concept_count, " +
+          "CAST(NULL AS VARCHAR) AS concept_description, " +
           "CAST(0.0 AS DOUBLE) AS freq_abs, CAST(0.0 AS DOUBLE) AS freq_rel " +
           `FROM read_parquet('${file}')`,
       );
@@ -204,7 +208,8 @@ export async function generateDatabase({ onProgress = () => {}, freqFile } = {})
       log("Application des comptages d'usage…");
       await db.registerFileBuffer("freq.parquet", freqBytes);
       const cols = await parquetColumns(conn, "freq.parquet");
-      const missing = ["terminologie", "code", "concept_count"].filter((c) => !cols.includes(c));
+      const missing = ["terminologie", "code", "concept_count", "concept_description"]
+        .filter((c) => !cols.includes(c));
       if (missing.length) {
         throw new Error(`Fichier de comptages invalide : colonnes manquantes (${missing.join(", ")})`);
       }
@@ -244,6 +249,18 @@ export async function generateDatabase({ onProgress = () => {}, freqFile } = {})
             "AND c.depth > 0 AND p.concept_count > 0",
         );
         await conn.query(`UPDATE ${t.name} SET freq_rel = freq_abs WHERE depth = 0`);
+        // Step 5 — attach the Markdown blurb to its exact code (leaf OR internal),
+        // no aggregation. GROUP BY collapses the duplicate rows adicap codes produce;
+        // ANY_VALUE(... FILTER ...) keeps a non-null description, and the IS NOT NULL
+        // guard leaves codes without one at NULL.
+        await conn.query(
+          `UPDATE ${t.name} AS x SET concept_description = agg.d ` +
+            "FROM (SELECT code, ANY_VALUE(concept_description) " +
+            "FILTER (WHERE concept_description IS NOT NULL) AS d " +
+            "FROM read_parquet('freq.parquet') " +
+            `WHERE terminologie = '${t.name}' GROUP BY code) agg ` +
+            "WHERE agg.code = x.code AND agg.d IS NOT NULL",
+        );
       }
     }
 

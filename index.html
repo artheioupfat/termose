@@ -2353,10 +2353,11 @@
 
             <div class="freq-field">
               <span class="ff-label">Fichier de comptages d'usage <em>(optionnel)</em></span>
-              <span class="ff-desc">Vous pouvez enrichir la base avec des comptages d'usage par concept. Ajouter un
-                fichier parquet avec les 3 colonnes : <code>terminologie</code> ; <code>code</code> ;
-                <code>concept_count</code> (nombre brut d'occurrences, sur les codes terminaux/feuilles). Les fréquences
-                relatives au parent et globales en sont dérivées automatiquement.</span>
+              <span class="ff-desc">Vous pouvez enrichir la base avec un fichier parquet contenant 4 colonnes :
+                <code>terminologie</code> ; <code>code</code> ; <code>concept_count</code> (nombre brut d'occurrences,
+                sur les codes terminaux/feuilles) ; <code>concept_description</code> (texte Markdown décrivant le
+                concept, laissé vide si aucune description). Les fréquences relatives au parent et globales en sont
+                dérivées automatiquement.</span>
               <div class="file-row">
                 <label class="file-pick" for="freqFile">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"

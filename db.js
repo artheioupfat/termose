@@ -267,7 +267,7 @@ export async function parents(table, code) {
 // Concept attribute list). Excludes the common columns the shared UI renders.
 const COMMON = new Set([
   "id", "code", "label", "depth", "lft", "rgt", "path", "keywords",
-  "concept_count", "freq_abs", "freq_rel",
+  "concept_count", "concept_description", "freq_abs", "freq_rel",
 ]);
 export async function extraColumns(table) {
   assertTable(table);
