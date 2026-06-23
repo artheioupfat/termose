@@ -623,23 +623,16 @@ function setUrlStatus(state, msg) {
   el.textContent = msg;
 }
 
-// In "remote" mode, "Suivant" only proceeds once a base is actually reachable at the
-// URL. The probe (db.dbUrlExists → HEAD / ranged GET) is async, so a monotonic token
-// guards against a stale result from an earlier URL re-enabling the button. Build mode
-// always proceeds (no probe).
-let _dbUrlToken = 0;
-async function validateRemoteUrl() {
+// In "remote" mode, "Suivant" just needs a non-empty URL — we no longer probe the
+// network to check the base is reachable (the HEAD/ranged-GET check was unreliable).
+// Reachability is validated for real when the download actually starts. Build mode
+// always proceeds.
+function validateRemoteUrl() {
   if (_genMode !== "remote") { setNextEnabled(true); setUrlStatus(null); return; }
   const url = $("#dbUrl").value.trim();
   if (!url) { setNextEnabled(false); setUrlStatus("error", "Veuillez indiquer l'URL de la base."); return; }
-  const token = ++_dbUrlToken;
-  setNextEnabled(false);
-  setUrlStatus("checking", "Vérification de la base…");
-  let exists = false;
-  try { exists = await db.dbUrlExists(url); } catch { exists = false; }
-  if (token !== _dbUrlToken) return; // a newer check superseded this one
-  setNextEnabled(exists);
-  setUrlStatus(exists ? "ok" : "error", exists ? "Base trouvée." : "Aucune base accessible à cette URL.");
+  setNextEnabled(true);
+  setUrlStatus(null);
 }
 
 // Render the licence view from build.js's TERMINOLOGIES (single source of truth);
@@ -794,15 +787,10 @@ function initGenDb() {
   $("#freqFile").addEventListener("change", updateFreqName);
   document.querySelectorAll('input[name="genMode"]').forEach((r) =>
     r.addEventListener("change", syncModeUi));
-  // Re-validate the remote URL as it is edited: lock "Suivant" immediately, then
-  // debounce the network probe so we don't fire one per keystroke.
-  let urlTimer = null;
+  // Re-validate the remote URL as it is edited (just an empty-check now).
   $("#dbUrl").addEventListener("input", () => {
     if (_genMode !== "remote") return;
-    setNextEnabled(false);
-    setUrlStatus("checking", "Vérification de la base…");
-    clearTimeout(urlTimer);
-    urlTimer = setTimeout(validateRemoteUrl, 350);
+    validateRemoteUrl();
   });
 }
 

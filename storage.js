@@ -23,25 +23,6 @@ export async function dbExists() {
   return false;
 }
 
-// Cheap existence probe for a pre-built base at `url`: a HEAD request, falling back
-// to a 1-byte ranged GET for servers that reject HEAD. Returns true only on a clearly
-// OK response — drives whether the dialog offers the "use an available base" option.
-export async function dbUrlExists(url) {
-  try {
-    const head = await fetch(url, { method: "HEAD" });
-    if (head.ok) return true;
-    if (head.status !== 405 && head.status !== 501) return false; // real 404/403/…
-  } catch {
-    /* HEAD unsupported or network hiccup → try a tiny GET below */
-  }
-  try {
-    const res = await fetch(url, { headers: { Range: "bytes=0-0" } });
-    return res.ok; // 200 (no range support) or 206 (partial)
-  } catch {
-    return false;
-  }
-}
-
 // Download a pre-built database from `url` and install it into OPFS, so a
 // deployment (e.g. a local GitLab) can ship `termose.duckdb` instead of having
 // every client rebuild it from the parquets. Streams progress via
